@@ -8,6 +8,7 @@ import ua.kpi.telephone.random.Distributions;
 public final class Parameters {
 
     public int voiceLines = 10;
+    public int dialLines = 1;
 
     public double intervalMean = 1.0;
     public double intervalMin = 0.0;

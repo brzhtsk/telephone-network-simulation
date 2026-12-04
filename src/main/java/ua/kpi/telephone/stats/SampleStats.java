@@ -2,11 +2,12 @@ package ua.kpi.telephone.stats;
 
 import java.util.Arrays;
 
-/** Статистичні характеристики вибірки: формули 2.6, 2.7 (алгоритм Велфорда). */
+/** Статистичні характеристики вибірки: формули 2.6, 2.7. */
 public final class SampleStats {
 
     private long count;
-    private double mean;
+    /** Сума спостережень та сума їх квадратів. */
+    private double sum;
     private double sumSquares;
     private double min = Double.POSITIVE_INFINITY;
     private double max = Double.NEGATIVE_INFINITY;
@@ -19,16 +20,15 @@ public final class SampleStats {
         }
         values[(int) count] = x;
         count++;
-        double delta = x - mean;
-        mean += delta / count;
-        sumSquares += delta * (x - mean);
+        sum += x;
+        sumSquares += x * x;
         min = Math.min(min, x);
         max = Math.max(max, x);
     }
 
     public void reset() {
         count = 0;
-        mean = 0;
+        sum = 0;
         sumSquares = 0;
         min = Double.POSITIVE_INFINITY;
         max = Double.NEGATIVE_INFINITY;
@@ -38,12 +38,21 @@ public final class SampleStats {
         return count;
     }
 
-    public double mean() {
-        return count == 0 ? Double.NaN : mean;
+    public double sum() {
+        return sum;
     }
 
+    /** Формула 2.6. */
+    public double mean() {
+        return count == 0 ? Double.NaN : sum / count;
+    }
+
+    /** Формула 2.7; від'ємний нуль через округлення замінюється нулем. */
     public double deviation() {
-        return count < 2 ? Double.NaN : Math.sqrt(sumSquares / (count - 1));
+        if (count < 2) {
+            return Double.NaN;
+        }
+        return Math.sqrt(Math.max(0, sumSquares - sum * sum / count) / (count - 1));
     }
 
     public double min() {

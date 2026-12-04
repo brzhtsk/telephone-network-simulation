@@ -14,6 +14,7 @@ import ua.kpi.telephone.stats.SampleStats;
 public final class TelephoneNetwork {
 
     private final int voiceLines;
+    private final int dialLines;
     private final Process dial;
     private final Process talk;
     private final Process retry;
@@ -25,18 +26,20 @@ public final class TelephoneNetwork {
     private double observationStart;
 
     public TelephoneNetwork(Parameters parameters, long seed) {
-        this(parameters.voiceLines, parameters.delays(seed), true);
+        this(parameters.voiceLines, parameters.dialLines, parameters.delays(seed), true);
     }
 
     /**
      * @param retriesEnabled false - відмова остаточна (лише для верифікації)
      */
-    public TelephoneNetwork(int voiceLines, Parameters.Delays delays, boolean retriesEnabled) {
-        if (voiceLines < 1) {
-            throw new IllegalArgumentException("Потрібна щонайменше одна лінія Л1");
+    public TelephoneNetwork(int voiceLines, int dialLines, Parameters.Delays delays,
+                            boolean retriesEnabled) {
+        if (voiceLines < 1 || dialLines < 1) {
+            throw new IllegalArgumentException("Потрібна щонайменше одна лінія кожного типу");
         }
         this.voiceLines = voiceLines;
-        dial = new Process("СМО1 набір", 1, Process.UNLIMITED, delays.dial());
+        this.dialLines = dialLines;
+        dial = new Process("СМО1 набір", dialLines, Process.UNLIMITED, delays.dial());
         talk = new Process("СМО2 розмова", voiceLines, 0, delays.talk());
         retry = new Process("СМО3 повтор", Process.UNLIMITED, 0, delays.retry());
 
@@ -86,7 +89,7 @@ public final class TelephoneNetwork {
                 talk.serviceTimes(),
                 completed.timeInSystem(),
                 (dial.queueArea() + dial.busyArea() + talk.busyArea()) / (voiceLines * time),
-                dial.busyArea() / time,
+                dial.busyArea() / (dialLines * time),
                 attempts,
                 failed,
                 attempts == 0 ? 0 : (double) failed / attempts,
@@ -111,8 +114,8 @@ public final class TelephoneNetwork {
     /** Інваріанти: обмеження на лінії та баланс замовлень. */
     public void checkInvariants() {
         require(busyVoiceLines() <= voiceLines, "зайнято більше ліній Л1, ніж є");
-        require(dial.busyCount() <= 1, "лінію Л2 зайнято двічі");
-        require(dial.queueLength() == 0 || dial.busyCount() == 1, "черга при вільній лінії Л2");
+        require(dial.busyCount() <= dialLines, "зайнято більше ліній Л2, ніж є");
+        require(dial.queueLength() == 0 || dial.busyCount() == dialLines, "черга при вільній лінії Л2");
         require(calls.created() == completed.total() + lost.total() + busyVoiceLines() + retry.busyCount(),
                 "порушено баланс викликів");
     }

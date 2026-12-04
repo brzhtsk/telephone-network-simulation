@@ -7,7 +7,7 @@ import ua.kpi.telephone.stats.SampleStats;
 
 /**
  * Один прогін моделі. Аргументи (необов'язкові), приклад:
- * lines=14 time=10000 warmup=1000 seed=7 protocol=20
+ * lines=14 lines2=1 time=10000 warmup=1000 seed=7 protocol=20
  */
 public final class Main {
 
@@ -28,6 +28,7 @@ public final class Main {
             String value = pair[1];
             switch (pair[0]) {
                 case "lines" -> parameters.voiceLines = Integer.parseInt(value);
+                case "lines2" -> parameters.dialLines = Integer.parseInt(value);
                 case "interval" -> parameters.intervalMean = Double.parseDouble(value);
                 case "retry" -> parameters.retryMean = Double.parseDouble(value);
                 case "dial" -> parameters.dialMean = Double.parseDouble(value);

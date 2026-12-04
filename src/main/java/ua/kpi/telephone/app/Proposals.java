@@ -72,7 +72,7 @@ public final class Proposals {
             Parameters.Delays d = p.delays(i + 1);
             Parameters.Delays delays = new Parameters.Delays(d.interval(), d.retry(), d.dial(),
                     limited(d.talk(), v.talkLimit(), talks));
-            results[i] = new TelephoneNetwork(v.lines(), delays, true).simulate(warmUp, observation);
+            results[i] = new TelephoneNetwork(v.lines(), p.dialLines, delays, true).simulate(warmUp, observation);
         }
         System.out.printf("%-36s %6.3f %7.3f %7.3f %7.3f %7.2f %8.2f %7.1f %6.1f%%%n", v.name(),
                 mean(results, Results::loadL1), mean(results, Results::loadL2),

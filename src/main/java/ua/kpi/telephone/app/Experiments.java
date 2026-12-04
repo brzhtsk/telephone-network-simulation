@@ -14,9 +14,7 @@ import ua.kpi.telephone.model.Results;
 import ua.kpi.telephone.model.TelephoneNetwork;
 import ua.kpi.telephone.random.Distribution;
 import ua.kpi.telephone.random.Distributions;
-import ua.kpi.telephone.stats.Anova;
 import ua.kpi.telephone.stats.ChiSquare;
-import ua.kpi.telephone.stats.Regression;
 import ua.kpi.telephone.stats.SampleStats;
 
 /** Експериментальне дослідження моделі (розділ 4). Дані для графіків пишуться в results/. */
@@ -43,8 +41,6 @@ public final class Experiments {
         replications();
         characteristics();
         identification();
-        voiceLinesAnova();
-        regression();
         search();
         truncation();
     }
@@ -118,84 +114,125 @@ public final class Experiments {
         }
     }
 
-    /** Частка відмов на відрізках від порожнього стану: коли зникає вплив початку. */
+    /** Характеристики, визначені завданням: назви стовпців. */
+    private static final String[] RESPONSES = {"U1", "U2", "ν, 1/хв", "t з, хв", "t н, хв",
+        "t р, хв"};
+
+    /** Суми, з яких отримують середні значення характеристик за довільний проміжок. */
+    private static final class Totals {
+
+        private double time;
+        private double load1;
+        private double load2;
+        private double failed;
+        private final double[] sum = new double[3];
+        private final long[] count = new long[3];
+
+        private void add(Results r) {
+            time += r.observationTime();
+            load1 += r.loadL1() * r.observationTime();
+            load2 += r.loadL2() * r.observationTime();
+            failed += r.failedAttempts();
+            SampleStats[] stats = {r.totalTime(), r.dialTime(), r.talkTime()};
+            for (int k = 0; k < stats.length; k++) {
+                sum[k] += stats[k].sum();
+                count[k] += stats[k].count();
+            }
+        }
+
+        private double[] means() {
+            return new double[] {load1 / time, load2 / time, failed / time, sum[0] / count[0],
+                sum[1] / count[1], sum[2] / count[2]};
+        }
+    }
+
+    private static void header(String first) {
+        System.out.printf("%8s", first);
+        for (String name : RESPONSES) {
+            System.out.printf(" %9s", name);
+        }
+        System.out.println();
+    }
+
+    private static void row(double time, double[] values) {
+        System.out.printf("%8.0f", time);
+        for (double value : values) {
+            System.out.printf(" %9.4f", value);
+        }
+        System.out.println();
+    }
+
+    /** Середні на відрізках від порожнього стану: коли зникає вплив початку імітації. */
     private static void warmUp() {
-        title("2. Перехідний період: частка відмов на відрізках по 1000 хв (40 прогонів)");
-        for (int voiceLines : new int[] {12, 14}) {
-            double[] share = new double[10];
-            for (int run = 1; run <= RUNS; run++) {
-                TelephoneNetwork network = new TelephoneNetwork(lines(voiceLines), run);
-                for (int w = 0; w < share.length; w++) {
-                    share[w] += network.simulate(0, 1000).failedShare() / RUNS;
-                }
+        title("2. Перехідний період: N1 = 14, відрізки по 1000 хв, середнє за 40 прогонів");
+        double window = 1_000;
+        Totals[] totals = new Totals[10];
+        for (int w = 0; w < totals.length; w++) {
+            totals[w] = new Totals();
+        }
+        for (int run = 1; run <= RUNS; run++) {
+            TelephoneNetwork network = new TelephoneNetwork(lines(14), run);
+            for (Totals total : totals) {
+                total.add(network.simulate(0, window));
             }
-            System.out.print("N1 = " + voiceLines + ":");
-            for (double value : share) {
-                System.out.printf(" %.3f", value);
-            }
-            System.out.println();
+        }
+        header("до, хв");
+        for (int w = 0; w < totals.length; w++) {
+            row((w + 1) * window, totals[w].means());
         }
     }
 
     /** Умова |y_i(T) - y_j(T)| < ε для накопичених середніх п'яти прогонів. */
     private static void observationLength() throws IOException {
-        title("3. Тривалість спостереження: накопичена частка відмов, N1 = 14");
+        title("3. Тривалість спостереження: розмах накопичених середніх 5 прогонів, N1 = 14");
         int runs = 5;
         double window = 500;
         int windows = 120;
-        double[][] share = new double[runs][windows];
-        double[][] load = new double[runs][windows];
+        double[][][] value = new double[runs][windows][];
         for (int run = 0; run < runs; run++) {
             TelephoneNetwork network = new TelephoneNetwork(lines(14), run + 1);
             network.simulate(0, WARM_UP);
-            long attempts = 0;
-            long failed = 0;
-            double area = 0;
+            Totals total = new Totals();
             for (int w = 0; w < windows; w++) {
-                Results r = network.simulate(0, window);
-                attempts += r.attempts();
-                failed += r.failedAttempts();
-                area += r.loadL1() * window;
-                share[run][w] = (double) failed / attempts;
-                load[run][w] = area / ((w + 1) * window);
+                total.add(network.simulate(0, window));
+                value[run][w] = total.means();
             }
         }
         try (PrintWriter out = csv("cumulative.csv", "t,r1,r2,r3,r4,r5")) {
             for (int w = 0; w < windows; w++) {
                 out.printf(Locale.ROOT, "%.0f", (w + 1) * window);
                 for (int run = 0; run < runs; run++) {
-                    out.printf(Locale.ROOT, ",%.5f", share[run][w]);
+                    // на графіку - частота невдалих спроб, найбільш мінлива характеристика
+                    out.printf(Locale.ROOT, ",%.5f", value[run][w][2]);
                 }
                 out.println();
             }
         }
-        System.out.println("   T, хв  прогін1 прогін2 прогін3 прогін4 прогін5  розмах P  розмах U1");
+        header("T, хв");
         for (int w : new int[] {1, 3, 9, 19, 39, 59, 79, 99, 119}) {
-            System.out.printf("%8.0f", (w + 1) * window);
-            for (int run = 0; run < runs; run++) {
-                System.out.printf(" %7.4f", share[run][w]);
+            double[] range = new double[RESPONSES.length];
+            for (int k = 0; k < range.length; k++) {
+                SampleStats stats = new SampleStats();
+                for (int run = 0; run < runs; run++) {
+                    stats.add(value[run][w][k]);
+                }
+                range[k] = stats.max() - stats.min();
             }
-            System.out.printf("  %8.4f  %9.4f%n", range(share, w), range(load, w));
+            row((w + 1) * window, range);
         }
-    }
-
-    private static double range(double[][] values, int column) {
-        SampleStats stats = new SampleStats();
-        for (double[] row : values) {
-            stats.add(row[column]);
-        }
-        return stats.max() - stats.min();
     }
 
     /** Кількість прогонів за нерівністю Чебишева: p = σ² / (ε² (1 - β)). */
     private static void replications() {
         title("4. Кількість прогонів (пробна серія з 20 прогонів, N1 = 14, β = 0,95)");
         Results[] pilot = replicate(lines(14), WARM_UP, OBSERVATION, 500, 20);
-        required("Частка відмов", collect(pilot, Results::failedShare), 0.01);
         required("Частота відмов, 1/хв", collect(pilot, Results::failedPerMinute), 0.02);
+        required("Частка відмов", collect(pilot, Results::failedShare), 0.01);
         required("Завантаження Л1", collect(pilot, Results::loadL1), 0.01);
         required("Завантаження Л2", collect(pilot, Results::loadL2), 0.005);
         required("Загальний час зв'язку, хв", collect(pilot, r -> r.totalTime().mean()), 0.5);
+        required("Тривалість набору, хв", collect(pilot, r -> r.dialTime().mean()), 0.002);
+        required("Тривалість розмови, хв", collect(pilot, r -> r.talkTime().mean()), 0.1);
     }
 
     private static void required(String name, SampleStats stats, double epsilon) {
@@ -346,81 +383,9 @@ public final class Experiments {
         }
     }
 
-    private static void voiceLinesAnova() {
-        title("7. Дисперсійний аналіз: вплив N1 на частку відмов");
-        int[] levels = {12, 13, 14, 15, 16};
-        double[][] share = new double[levels.length][RUNS];
-        for (int j = 0; j < levels.length; j++) {
-            Results[] results = steady(lines(levels[j]), 3000 + 100 * j);
-            for (int i = 0; i < RUNS; i++) {
-                share[j][i] = results[i].failedShare();
-            }
-            SampleStats s = of(share[j]);
-            System.out.printf("N1 = %d: середнє %.4f, σ %.4f%n", levels[j], s.mean(), s.deviation());
-        }
-        Anova.Result a = Anova.oneFactor(share);
-        System.out.printf("Dф = %.5f, Dз = %.6f, F = %.1f, ступені свободи %d і %d%n",
-                a.factorVariance(), a.residualVariance(), a.fisher(), a.factorDegrees(),
-                a.residualDegrees());
-    }
-
-    /** Повний факторний експеримент 3x3x3 та лінійна регресія в нормованих факторах. */
-    private static void regression() {
-        title("8. Регресійний аналіз: N1, середній інтервал викликів, параметр розмови");
-        double[] n1 = {14, 15, 16};
-        double[] interval = {1.0, 1.1, 1.2};
-        double[] talk = {9.0, 9.5, 10.0};
-        double[][] x = new double[27][];
-        double[] load = new double[27];
-        double[] share = new double[27];
-        double[] logShare = new double[27];
-        int k = 0;
-        System.out.println("  N1  інтервал  розмова      U1   P відмов");
-        for (int a = 0; a < 3; a++) {
-            for (int b = 0; b < 3; b++) {
-                for (int c = 0; c < 3; c++) {
-                    Parameters p = lines((int) n1[a]);
-                    p.intervalMean = interval[b];
-                    p.talkMean = talk[c];
-                    Results[] r = steady(p, 5000 + 100 * k);
-                    x[k] = new double[] {1, a - 1, b - 1, c - 1};
-                    load[k] = mean(r, Results::loadL1);
-                    share[k] = mean(r, Results::failedShare);
-                    logShare[k] = Math.log(share[k]);
-                    System.out.printf("%4.0f %9.2f %8.2f %7.4f %9.4f%n", n1[a], interval[b],
-                            talk[c], load[k], share[k]);
-                    k++;
-                }
-            }
-        }
-        Regression.Result u = Regression.fit(x, load);
-        Regression.Result s = Regression.fit(x, share);
-        Regression.Result l = Regression.fit(x, logShare);
-        equation("U1", u);
-        equation("P", s);
-        equation("ln P", l);
-
-        // контрольна точка, яка не використовувалась для побудови рівнянь
-        Parameters p = lines(15);
-        p.intervalMean = 1.05;
-        p.talkMean = 9.75;
-        Results[] r = steady(p, 9000);
-        double[] point = {1, 0, -0.5, 0.5};
-        System.out.printf("Контрольна точка (15; 1,05; 9,75): U1 модель %.4f, регресія %.4f%n",
-                mean(r, Results::loadL1), u.predict(point));
-        System.out.printf("P: модель %.4f, лінійна регресія %.4f, експоненціальна %.4f%n",
-                mean(r, Results::failedShare), s.predict(point), Math.exp(l.predict(point)));
-    }
-
-    private static void equation(String name, Regression.Result r) {
-        double[] b = r.coefficients();
-        System.out.printf("%-5s = %.4f %+.4f x1 %+.4f x2 %+.4f x3;  R = %.4f%n", name, b[0], b[1],
-                b[2], b[3], r.correlation());
-    }
-
     /** Перебір кількості ліній Л1. */
     private static void search() throws IOException {
-        title("9. Пошук кількості ліній Л1 (40 прогонів, сталий режим)");
+        title("7. Пошук кількості ліній Л1 (40 прогонів, сталий режим)");
         System.out.println("N1      U1      U2   P відмов  ν, 1/хв    t зв, хв    СМО3");
         try (PrintWriter out = csv("search.csv", "n1,load1,load2,share,perMinute,total,orbit")) {
             for (int n = 12; n <= 20; n++) {
@@ -443,7 +408,7 @@ public final class Experiments {
     }
 
     private static void truncation() {
-        title("10. Чутливість до способу врахування меж (усічення / обмеження значення)");
+        title("8. Чутливість до способу врахування меж (усічення / обмеження значення)");
         System.out.println("N1  режим       U1 усіч  U1 обмеж   P усіч  P обмеж");
         for (int n : new int[] {10, 12, 14}) {
             Parameters p = lines(n);
@@ -458,7 +423,7 @@ public final class Experiments {
                         d.retry(),
                         clamped(p.dialMean, p.dialMin, p.dialMax, 8000 + i),
                         clamped(p.talkMean, p.talkMin, p.talkMax, 9000 + i));
-                other[i] = new TelephoneNetwork(n, delays, true).simulate(warmUp, time);
+                other[i] = new TelephoneNetwork(n, p.dialLines, delays, true).simulate(warmUp, time);
             }
             System.out.printf("%2d  %-10s %8.4f %9.4f %8.4f %8.4f%n", n,
                     n == 10 ? "480 хв" : "сталий", mean(base, Results::loadL1),

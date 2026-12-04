@@ -67,7 +67,7 @@ public final class Verification {
             Parameters.Delays delays = new Parameters.Delays(Distributions.exponential(1.0, r.split()),
                     Distributions.constant(0), Distributions.constant(0),
                     Distributions.exponential(10.0, r.split()));
-            return new TelephoneNetwork(lines, delays, false).simulate(WARM_UP, OBSERVATION);
+            return new TelephoneNetwork(lines, 1, delays, false).simulate(WARM_UP, OBSERVATION);
         }, Results::failedShare, Results::loadL1, blocking, load * (1 - blocking) / lines);
     }
 
@@ -112,7 +112,7 @@ public final class Verification {
             Parameters.Delays delays = new Parameters.Delays(
                     Distributions.exponential(1.0, new SplittableRandom(1000 + seed)),
                     base.retry(), base.dial(), base.talk());
-            Results r = new TelephoneNetwork(100_000, delays, true).simulate(WARM_UP, OBSERVATION);
+            Results r = new TelephoneNetwork(100_000, 1, delays, true).simulate(WARM_UP, OBSERVATION);
             meanWait += r.meanDialWait() / RUNS;
             load += r.loadL2() / RUNS;
         }
@@ -127,7 +127,7 @@ public final class Verification {
         double lambda = 1 / Distributions.truncatedExponentialMean(p.intervalMean, p.intervalMin, p.intervalMax);
         double dial = Distributions.truncatedExponentialMean(p.dialMean, p.dialMin, p.dialMax);
         double talk = Distributions.truncatedExponentialMean(p.talkMean, p.talkMin, p.talkMax);
-        Results[] results = replicate(p);
+        Results[] results = replicate(p, WARM_UP);
         double wait = mean(results, Results::meanDialWait);
         compare("Завантаження Л2 = λ·tн", lambda * dial, mean(results, Results::loadL2));
         compare("Завантаження Л1 = λ(w + tн + tр)/N1", lambda * (wait + dial + talk) / p.voiceLines,
@@ -149,13 +149,14 @@ public final class Verification {
     }
 
     private static void inputVariation() {
-        title("6. Зміна вхідних змінних (середнє за " + RUNS + " прогонів, 5000 + 50000 хв)");
+        title("6. Зміна вхідних змінних (середнє за " + RUNS + " прогонів по 50000 хв)");
         System.out.printf("%-30s %7s %7s %8s %9s %9s %9s%n", "Зміна", "U1", "U2", "P нв", "ν нв, 1/хв",
                 "t з, хв", "СМО3");
         row("базові значення, N1 = 14", p -> { });
         row("N1 = 12", p -> p.voiceLines = 12);
         row("N1 = 16", p -> p.voiceLines = 16);
         row("N1 = 30", p -> p.voiceLines = 30);
+        row("N2 = 2", p -> p.dialLines = 2);
         row("інтервал викликів 0,9", p -> p.intervalMean = 0.9);
         row("інтервал викликів 2", p -> p.intervalMean = 2);
         row("інтервал повтору 5", p -> p.retryMean = 5);
@@ -170,16 +171,17 @@ public final class Verification {
         Parameters p = new Parameters();
         p.voiceLines = 14;
         change.accept(p);
-        Results[] r = replicate(p);
+        // від порожнього стану: тривалість прогону набагато більша за час виходу на сталий режим
+        Results[] r = replicate(p, 0);
         System.out.printf("%-30s %7.4f %7.4f %8.4f %9.4f %9.3f %9.2f%n", name, mean(r, Results::loadL1),
                 mean(r, Results::loadL2), mean(r, Results::failedShare), mean(r, Results::failedPerMinute),
                 mean(r, x -> x.totalTime().mean()), mean(r, Results::meanWaitingRetry));
     }
 
-    private static Results[] replicate(Parameters p) {
+    private static Results[] replicate(Parameters p, double warmUp) {
         Results[] results = new Results[RUNS];
         for (int i = 0; i < RUNS; i++) {
-            results[i] = new TelephoneNetwork(p, i + 1).simulate(WARM_UP, OBSERVATION);
+            results[i] = new TelephoneNetwork(p, i + 1).simulate(warmUp, OBSERVATION);
         }
         return results;
     }

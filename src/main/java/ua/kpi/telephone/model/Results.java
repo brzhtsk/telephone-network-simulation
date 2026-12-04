@@ -3,7 +3,7 @@ package ua.kpi.telephone.model;
 import ua.kpi.telephone.stats.SampleStats;
 
 /**
- * Вихідні характеристики за час спостереження (таблиця 1.3, формули 2.6 - 2.13).
+ * Вихідні характеристики за час спостереження (таблиця 1.3, формули 2.6 - 2.15).
  */
 public record Results(
         double observationTime,
