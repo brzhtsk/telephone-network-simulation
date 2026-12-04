@@ -11,6 +11,7 @@
    `ua.kpi.telephone.app.Verification` (перевірка правильності алгоритму)
    або `ua.kpi.telephone.app.Complexity` (вимірювання швидкодії).
    Експерименти розділу 4: `ua.kpi.telephone.app.Experiments` (дані для графіків записуються в `results/`).
+   Пробні запуски пропозицій розділу 5: `ua.kpi.telephone.app.Proposals`.
 
 Окремо встановлювати Maven не потрібно: IntelliJ IDEA має вбудований.
 
