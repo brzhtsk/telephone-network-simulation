@@ -10,6 +10,7 @@
 3. Запустити клас `ua.kpi.telephone.app.Main` (один прогін моделі)
    `ua.kpi.telephone.app.Verification` (перевірка правильності алгоритму)
    або `ua.kpi.telephone.app.Complexity` (вимірювання швидкодії).
+   Експерименти розділу 4: `ua.kpi.telephone.app.Experiments` (дані для графіків записуються в `results/`).
 
 Окремо встановлювати Maven не потрібно: IntelliJ IDEA має вбудований.
 

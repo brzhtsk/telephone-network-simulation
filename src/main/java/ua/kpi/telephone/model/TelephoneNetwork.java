@@ -8,6 +8,7 @@ import ua.kpi.telephone.core.Node;
 import ua.kpi.telephone.core.PriorityRouter;
 import ua.kpi.telephone.core.Process;
 import ua.kpi.telephone.core.Sink;
+import ua.kpi.telephone.stats.SampleStats;
 
 /** Мережа масового обслуговування приватної телефонної мережі (рисунок 2.1). */
 public final class TelephoneNetwork {
@@ -94,6 +95,11 @@ public final class TelephoneNetwork {
                 completed.attempts().mean(),
                 retry.busyArea() / time,
                 retry.busyCount());
+    }
+
+    /** Кількість спроб дзвінка для кожного завершеного виклику (для ідентифікації закону). */
+    public SampleStats attemptsPerCall() {
+        return completed.attempts();
     }
 
     /** Стан мережі для протоколу подій. */
